@@ -1,0 +1,2103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>과일 자르기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* 기본 리셋 및 폰트 설정 */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #3a2314;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    .font-title {
+      font-family: 'Jua', sans-serif;
+    }
+
+    /* 따뜻한 나무 도마(Wood Board) 배경 CSS */
+    .wood-bg {
+      background-color: #8c5a35;
+      background-image:
+        repeating-linear-gradient(
+          90deg,
+          rgba(70, 38, 16, 0.16) 0px,
+          rgba(70, 38, 16, 0.16) 2px,
+          transparent 2px,
+          transparent 64px
+        ),
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 210, 160, 0.04) 0px,
+          rgba(255, 210, 160, 0.04) 3px,
+          rgba(60, 30, 10, 0.05) 3px,
+          rgba(60, 30, 10, 0.05) 14px
+        ),
+        radial-gradient(ellipse at center, #a97142 0%, #7d4c27 65%, #4e2d15 100%);
+    }
+
+    /* 나무 판자 이음새 느낌의 미세한 그림자 */
+    .wood-vignette {
+      background: radial-gradient(circle at center, transparent 48%, rgba(28, 14, 5, 0.62) 100%);
+      pointer-events: none;
+    }
+
+    /* 게임 버튼 스타일 (입체감 + 눌림 효과) */
+    .btn-game {
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.12s ease, filter 0.12s ease;
+    }
+    .btn-game:hover {
+      filter: brightness(1.06);
+      transform: translateY(-2px);
+    }
+    .btn-game:active {
+      transform: translateY(3px) scale(0.98);
+    }
+
+    /* 타이틀 부유 애니메이션 */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(-1deg); }
+      50% { transform: translateY(-8px) rotate(1deg); }
+    }
+    .animate-float {
+      animation: floatSlow 3.2s ease-in-out infinite;
+    }
+
+    /* 팝업 등장 애니메이션 */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.85) translateY(12px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.28s cubic-bezier(0.17, 0.89, 0.32, 1.28) forwards;
+    }
+
+    /* 하트 흔들림(피격) 애니메이션 */
+    @keyframes shakeHeart {
+      0%, 100% { transform: scale(1); }
+      25% { transform: scale(1.25) rotate(-10deg); }
+      75% { transform: scale(0.9) rotate(10deg); }
+    }
+    .heart-lost {
+      animation: shakeHeart 0.35s ease;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="wood-bg relative w-full h-full">
+  <!-- 배경 비네팅 -->
+  <div class="wood-vignette fixed inset-0 z-10"></div>
+
+  <!-- 메인 게임 캔버스 -->
+  <canvas id="gameCanvas" class="fixed inset-0 z-0 cursor-crosshair"></canvas>
+
+  <!-- 상단 HUD (플레이 중에만 표시) -->
+  <header id="hud" class="fixed top-0 left-0 right-0 z-20 hidden items-start justify-between px-4 py-3 sm:px-6 sm:py-4 pointer-events-none">
+    <!-- 좌측: 점수 & 최고 기록 -->
+    <div class="flex flex-col gap-1">
+      <div class="flex items-center gap-2.5 bg-amber-950/65 backdrop-blur-sm border border-amber-300/30 rounded-2xl px-4 py-1.5 shadow-lg">
+        <span id="hudIcon" class="text-xl sm:text-2xl">🍉</span>
+        <div class="leading-tight">
+          <div id="scoreLabel" class="text-[10px] sm:text-xs font-bold text-amber-200/80 tracking-wider">점수</div>
+          <div id="scoreText" class="font-title text-2xl sm:text-3xl text-white drop-shadow">0</div>
+        </div>
+      </div>
+      <div id="bestHudRow" class="flex items-center gap-1.5 px-2 text-xs sm:text-sm font-bold text-amber-100/90 drop-shadow">
+        <span id="bestHudLabel">🏆 최고:</span>
+        <span id="bestHudText">0</span>
+      </div>
+    </div>
+
+    <!-- 중앙: 타임어택 타이머 (타임어택 모드 전용) -->
+    <div id="timerBox" class="hidden flex-col items-center bg-amber-950/70 backdrop-blur-sm border border-amber-300/35 rounded-2xl px-5 py-1.5 shadow-lg">
+      <div class="text-[10px] sm:text-xs font-bold text-amber-200/80">남은 시간</div>
+      <div id="timerText" class="font-title text-2xl sm:text-3xl text-yellow-300 tracking-wide">60</div>
+    </div>
+
+    <!-- 중앙: 스트레스 해소 모드 전용 컨트롤 -->
+    <div id="asmrControls" class="hidden flex-wrap items-center justify-center gap-1.5 sm:gap-2 bg-amber-950/70 backdrop-blur-sm border border-pink-300/35 rounded-2xl px-2.5 py-1.5 shadow-lg pointer-events-auto">
+      <button type="button" data-intensity="normal" class="intensity-btn btn-game px-2.5 py-1 rounded-xl text-xs sm:text-sm font-bold text-amber-100 bg-white/10">보통</button>
+      <button type="button" data-intensity="frenzy" class="intensity-btn btn-game px-2.5 py-1 rounded-xl text-xs sm:text-sm font-bold text-white bg-pink-500 shadow">폭주</button>
+      <button type="button" data-intensity="chaos" class="intensity-btn btn-game px-2.5 py-1 rounded-xl text-xs sm:text-sm font-bold text-amber-100 bg-white/10">대환장</button>
+      <div class="w-px h-5 bg-amber-200/25 mx-0.5 hidden sm:block"></div>
+      <button id="clearBoardBtn" type="button" class="btn-game px-2.5 py-1 rounded-xl text-xs sm:text-sm font-bold text-yellow-100 bg-amber-700/80 hover:bg-amber-600 border border-amber-300/30">도마 비우기</button>
+    </div>
+
+    <!-- 우측: 라이프(하트) & 음소거 버튼 & 메뉴 버튼 -->
+    <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+      <div id="livesBox" class="flex items-center gap-1 bg-amber-950/65 backdrop-blur-sm border border-amber-300/30 rounded-2xl px-3 py-2 shadow-lg">
+        <!-- JS로 하트 렌더링 -->
+      </div>
+      <button
+        id="asmrMenuBtn"
+        type="button"
+        aria-label="메인으로"
+        class="hidden btn-game items-center justify-center px-3 h-11 sm:h-12 rounded-2xl bg-amber-950/65 hover:bg-amber-900/80 backdrop-blur-sm border border-amber-300/30 text-amber-100 shadow-lg text-xs sm:text-sm font-bold"
+      >
+        나가기
+      </button>
+      <button
+        id="muteBtn"
+        type="button"
+        aria-label="음소거 토글"
+        class="btn-game flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-950/65 hover:bg-amber-900/80 backdrop-blur-sm border border-amber-300/30 text-white shadow-lg text-xl"
+      >
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- 시작 화면 오버레이 -->
+  <section id="startScreen" class="fixed inset-0 z-30 flex flex-col items-center justify-center px-4 py-6">
+    <!-- 우상단 음소거 버튼 -->
+    <button
+      id="muteBtnStart"
+      type="button"
+      aria-label="음소거 토글"
+      class="btn-game fixed top-4 right-4 sm:top-6 sm:right-6 flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-950/65 hover:bg-amber-900/80 backdrop-blur-sm border border-amber-300/35 text-white shadow-lg text-xl"
+    >
+      🔊
+    </button>
+
+    <div class="flex flex-col items-center text-center max-w-md w-full animate-pop">
+      <!-- 타이틀 -->
+      <div class="animate-float mb-2">
+        <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-amber-950/55 border border-amber-200/30 text-amber-200 text-xs sm:text-sm font-bold mb-3 shadow">
+          <span>⚔️</span>
+          <span>마우스 드래그 · 터치 스와이프</span>
+        </div>
+        <h1 class="font-title text-6xl sm:text-7xl md:text-8xl text-transparent bg-clip-text bg-gradient-to-b from-yellow-200 via-orange-300 to-red-500 drop-shadow-[0_6px_0_rgba(68,25,8,0.95)] tracking-tight leading-none">
+          과일 자르기
+        </h1>
+      </div>
+
+      <!-- 최고 기록 표시 카드 -->
+      <div class="flex items-center justify-center gap-3 sm:gap-5 my-5 bg-amber-950/60 backdrop-blur-md border border-amber-200/25 rounded-2xl px-5 py-3 shadow-xl w-full max-w-md">
+        <div class="flex flex-col items-center">
+          <span class="text-[11px] sm:text-xs font-bold text-amber-200/80">클래식 최고</span>
+          <span id="bestClassicStart" class="font-title text-2xl sm:text-3xl text-yellow-300">0</span>
+        </div>
+        <div class="w-px h-8 bg-amber-200/25"></div>
+        <div class="flex flex-col items-center">
+          <span class="text-[11px] sm:text-xs font-bold text-amber-200/80">타임어택 최고</span>
+          <span id="bestTimeStart" class="font-title text-2xl sm:text-3xl text-emerald-300">0</span>
+        </div>
+        <div class="w-px h-8 bg-amber-200/25"></div>
+        <div class="flex flex-col items-center">
+          <span class="text-[11px] sm:text-xs font-bold text-pink-200/90">ASMR 총 썬 수</span>
+          <span id="totalAsmrStart" class="font-title text-2xl sm:text-3xl text-pink-300">0</span>
+        </div>
+      </div>
+
+      <!-- 모드 선택 버튼 -->
+      <div class="flex flex-col gap-3 w-full max-w-sm">
+        <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 w-full">
+          <button
+            id="startClassicBtn"
+            type="button"
+            class="btn-game flex-1 flex flex-col items-center justify-center py-4 px-5 rounded-3xl bg-gradient-to-b from-orange-400 to-red-600 border-2 border-yellow-200/80 shadow-[0_6px_0_#7f1d1d,0_12px_24px_rgba(0,0,0,0.35)] text-white"
+          >
+            <span class="font-title text-2xl sm:text-3xl drop-shadow">클래식 모드</span>
+            <span class="text-xs font-bold text-yellow-100/90 mt-0.5">하트 3개 · 폭탄 조심!</span>
+          </button>
+
+          <button
+            id="startTimeBtn"
+            type="button"
+            class="btn-game flex-1 flex flex-col items-center justify-center py-4 px-5 rounded-3xl bg-gradient-to-b from-emerald-400 to-teal-600 border-2 border-emerald-100/80 shadow-[0_6px_0_#115e59,0_12px_24px_rgba(0,0,0,0.35)] text-white"
+          >
+            <span class="font-title text-2xl sm:text-3xl drop-shadow">타임어택 모드</span>
+            <span class="text-xs font-bold text-emerald-100/90 mt-0.5">60초 · 최고 점수 도전!</span>
+          </button>
+        </div>
+
+        <button
+          id="startAsmrBtn"
+          type="button"
+          class="btn-game w-full flex flex-col items-center justify-center py-3.5 px-5 rounded-3xl bg-gradient-to-r from-fuchsia-500 via-pink-500 to-rose-500 border-2 border-pink-100/85 shadow-[0_6px_0_#831843,0_12px_24px_rgba(0,0,0,0.35)] text-white"
+        >
+          <span class="font-title text-2xl sm:text-3xl drop-shadow">✨ 스트레스 해소 (ASMR)</span>
+          <span class="text-xs font-bold text-pink-100/95 mt-0.5">폭탄 없음 · 김밥/두부/젤리/택배박스 무한 싹둑!</span>
+        </button>
+      </div>
+
+      <!-- 간단한 게임 팁 -->
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm font-bold text-amber-100/85 drop-shadow">
+        <span class="bg-amber-950/50 px-3 py-1 rounded-full">🍉 한 번에 여러 개 베면 콤보!</span>
+        <span class="bg-amber-950/50 px-3 py-1 rounded-full">🍣 김밥·초콜릿·스펀지 물성별 ASMR!</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 게임 오버 화면 오버레이 -->
+  <section id="gameOverScreen" class="fixed inset-0 z-30 hidden flex-col items-center justify-center px-4 py-6 bg-black/45 backdrop-blur-sm">
+    <div class="animate-pop bg-gradient-to-b from-[#6e3f1d] to-[#46250f] border-2 border-amber-300/60 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl">
+      <div id="gameOverReason" class="inline-block px-3.5 py-1 rounded-full bg-red-600/85 text-white text-xs sm:text-sm font-bold mb-2 shadow">
+        게임 종료
+      </div>
+      <h2 class="font-title text-5xl sm:text-6xl text-yellow-200 drop-shadow-[0_4px_0_rgba(0,0,0,0.5)] mb-4">
+        게임 오버
+      </h2>
+
+      <!-- 결과 요약 -->
+      <div class="bg-black/25 rounded-2xl p-4 mb-5 border border-amber-200/15 space-y-2.5">
+        <div class="flex items-center justify-between text-amber-100">
+          <span class="text-sm font-bold">게임 모드</span>
+          <span id="finalModeText" class="font-title text-lg text-white">클래식</span>
+        </div>
+        <div class="flex items-center justify-between text-amber-100">
+          <span class="text-sm font-bold">최종 점수</span>
+          <span id="finalScoreText" class="font-title text-3xl text-yellow-300">0</span>
+        </div>
+        <div class="flex items-center justify-between text-amber-100">
+          <span class="text-sm font-bold">최고 기록</span>
+          <span class="flex items-center gap-1.5">
+            <span id="newRecordBadge" class="hidden px-2 py-0.5 rounded-full bg-yellow-400 text-amber-950 text-[10px] font-black">NEW!</span>
+            <span id="finalBestText" class="font-title text-2xl text-emerald-300">0</span>
+          </span>
+        </div>
+        <div class="flex items-center justify-between text-amber-100 pt-1 border-t border-amber-200/15">
+          <span class="text-xs font-bold text-amber-200/80">최대 콤보</span>
+          <span id="finalComboText" class="font-title text-lg text-orange-300">0</span>
+        </div>
+      </div>
+
+      <!-- 액션 버튼 -->
+      <div class="flex flex-col gap-3">
+        <button
+          id="restartBtn"
+          type="button"
+          class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-b from-orange-400 to-red-600 border-2 border-yellow-200/80 shadow-[0_5px_0_#7f1d1d] font-title text-2xl text-white"
+        >
+          다시 하기 🔄
+        </button>
+        <button
+          id="menuBtn"
+          type="button"
+          class="btn-game w-full py-2.5 rounded-2xl bg-amber-950/75 hover:bg-amber-900 border border-amber-300/35 font-title text-lg text-amber-100"
+        >
+          메인 화면으로
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. 캔버스 및 기본 DOM 요소 초기화
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const hud = document.getElementById('hud');
+      const hudIcon = document.getElementById('hudIcon');
+      const scoreLabel = document.getElementById('scoreLabel');
+      const scoreText = document.getElementById('scoreText');
+      const bestHudLabel = document.getElementById('bestHudLabel');
+      const bestHudText = document.getElementById('bestHudText');
+      const timerBox = document.getElementById('timerBox');
+      const timerText = document.getElementById('timerText');
+      const asmrControls = document.getElementById('asmrControls');
+      const clearBoardBtn = document.getElementById('clearBoardBtn');
+      const asmrMenuBtn = document.getElementById('asmrMenuBtn');
+      const intensityBtns = document.querySelectorAll('.intensity-btn');
+      const livesBox = document.getElementById('livesBox');
+
+      const startScreen = document.getElementById('startScreen');
+      const gameOverScreen = document.getElementById('gameOverScreen');
+      const bestClassicStart = document.getElementById('bestClassicStart');
+      const bestTimeStart = document.getElementById('bestTimeStart');
+      const totalAsmrStart = document.getElementById('totalAsmrStart');
+
+      const startClassicBtn = document.getElementById('startClassicBtn');
+      const startTimeBtn = document.getElementById('startTimeBtn');
+      const startAsmrBtn = document.getElementById('startAsmrBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const menuBtn = document.getElementById('menuBtn');
+      const muteBtn = document.getElementById('muteBtn');
+      const muteBtnStart = document.getElementById('muteBtnStart');
+
+      const gameOverReason = document.getElementById('gameOverReason');
+      const finalModeText = document.getElementById('finalModeText');
+      const finalScoreText = document.getElementById('finalScoreText');
+      const finalBestText = document.getElementById('finalBestText');
+      const finalComboText = document.getElementById('finalComboText');
+      const newRecordBadge = document.getElementById('newRecordBadge');
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // 반응형 캔버스 리사이즈
+      function resizeCanvas() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // ============================================================
+      // 2. Web Audio API 순수 코드 사운드 엔진
+      // ============================================================
+      const AudioEngine = {
+        ctx: null,
+        muted: false,
+
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+
+        toggleMute() {
+          this.muted = !this.muted;
+          const icon = this.muted ? '🔇' : '🔊';
+          muteBtn.textContent = icon;
+          muteBtnStart.textContent = icon;
+          return this.muted;
+        },
+
+        // 칼 휘두르는 소리 (짧은 필터드 노이즈)
+        playSwipe() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const bufferSize = Math.floor(this.ctx.sampleRate * 0.08);
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1400, now);
+          filter.frequency.exponentialRampToValueAtTime(420, now + 0.08);
+          filter.Q.value = 1.8;
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          noise.start(now);
+        },
+
+        // 과일 베기 경쾌한 소리
+        playSlice(pitchBoost = 0) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          // 경쾌한 톡 터지는 음
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          const baseFreq = 520 + Math.min(pitchBoost * 90, 450);
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.6, now + 0.055);
+          osc.frequency.exponentialRampToValueAtTime(180, now + 0.14);
+
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+
+          // 과즙 튀는 고음 노이즈
+          const bufLen = Math.floor(this.ctx.sampleRate * 0.06);
+          const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) {
+            ch[i] = (Math.random() * 2 - 1) * (1 - i / bufLen);
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+
+          const hp = this.ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.value = 1800;
+
+          const nGain = this.ctx.createGain();
+          nGain.gain.setValueAtTime(0.12, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+          src.connect(hp);
+          hp.connect(nGain);
+          nGain.connect(this.ctx.destination);
+          src.start(now);
+        },
+
+        // 크런치 ASMR 소리 (초콜릿 바, 택배 박스: 바삭/딱 부러지는 스냅 + 스파클 톤)
+        playCrunch(pitchBoost = 0) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          const bufLen = Math.floor(this.ctx.sampleRate * 0.09);
+          const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) {
+            const env = Math.pow(1 - i / bufLen, 1.8);
+            ch[i] = (Math.random() * 2 - 1) * env * (i % 6 < 2 ? 1.0 : 0.45);
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(2400 + Math.min(pitchBoost * 120, 900), now);
+          bp.Q.value = 1.4;
+
+          const nGain = this.ctx.createGain();
+          nGain.gain.setValueAtTime(0.26, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+          src.connect(bp);
+          bp.connect(nGain);
+          nGain.connect(this.ctx.destination);
+          src.start(now);
+
+          // 경쾌한 스파클 톤
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(980 + (pitchBoost % 6) * 85, now);
+          osc.frequency.exponentialRampToValueAtTime(1480, now + 0.05);
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        },
+
+        // 소프트 ASMR 소리 (두부, 식빵, 김밥, 젤리, 스펀지: 부드러운 '삭-' + 펜타토닉 마림바)
+        playSoft(comboStep = 0) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          // 부드러운 저중음 '삭-' 컷팅 노이즈
+          const bufLen = Math.floor(this.ctx.sampleRate * 0.085);
+          const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) {
+            const env = Math.sin((i / bufLen) * Math.PI);
+            ch[i] = (Math.random() * 2 - 1) * env;
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(950, now);
+          lp.frequency.exponentialRampToValueAtTime(380, now + 0.085);
+
+          const nGain = this.ctx.createGain();
+          nGain.gain.setValueAtTime(0.14, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+          src.connect(lp);
+          lp.connect(nGain);
+          nGain.connect(this.ctx.destination);
+          src.start(now);
+
+          // 기분 좋게 올라가는 펜타토닉 마림바풍 멜로디
+          const pentatonic = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
+          const freq = pentatonic[comboStep % pentatonic.length];
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.015, now + 0.04);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        },
+
+        // 콤보 보너스 차임벨
+        playCombo(count) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          const playCount = Math.min(count, 4);
+          for (let i = 0; i < playCount; i++) {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            const t = now + i * 0.045;
+            osc.frequency.setValueAtTime(notes[i] * (1 + (count - 2) * 0.05), t);
+            gain.gain.setValueAtTime(0.13, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.24);
+          }
+        },
+
+        // 과일 놓침 (하트 감소)
+        playMiss() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.linearRampToValueAtTime(110, now + 0.24);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        },
+
+        // 폭탄 폭발음
+        playBomb() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          // 저음 쿵
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.exponentialRampToValueAtTime(32, now + 0.55);
+          gain.gain.setValueAtTime(0.45, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.62);
+
+          // 폭발 노이즈
+          const len = Math.floor(this.ctx.sampleRate * 0.5);
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(900, now);
+          lp.frequency.exponentialRampToValueAtTime(180, now + 0.5);
+
+          const nGain = this.ctx.createGain();
+          nGain.gain.setValueAtTime(0.35, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+          src.connect(lp);
+          lp.connect(nGain);
+          nGain.connect(this.ctx.destination);
+          src.start(now);
+        }
+      };
+
+      // ============================================================
+      // 3. localStorage 최고 기록 관리
+      // ============================================================
+      const STORAGE_KEYS = {
+        classic: 'fruit_slicer_best_classic_v1',
+        timeattack: 'fruit_slicer_best_time_v1',
+        asmrTotal: 'fruit_slicer_asmr_total_v1'
+      };
+
+      function getBestScore(mode) {
+        try {
+          if (mode === 'asmr') return parseInt(localStorage.getItem(STORAGE_KEYS.asmrTotal) || '0', 10) || 0;
+          return parseInt(localStorage.getItem(STORAGE_KEYS[mode]) || '0', 10) || 0;
+        } catch {
+          return 0;
+        }
+      }
+
+      function setBestScore(mode, val) {
+        try {
+          if (mode === 'asmr') {
+            localStorage.setItem(STORAGE_KEYS.asmrTotal, String(val));
+          } else {
+            localStorage.setItem(STORAGE_KEYS[mode], String(val));
+          }
+        } catch {}
+      }
+
+      function refreshStartBestUI() {
+        bestClassicStart.textContent = getBestScore('classic');
+        bestTimeStart.textContent = getBestScore('timeattack');
+        totalAsmrStart.textContent = getBestScore('asmr');
+      }
+      refreshStartBestUI();
+
+      // ============================================================
+      // 4. 오브젝트 타입 정의 (과일 7종 + 스트레스 해소 7종 = 총 14종)
+      // ============================================================
+      const FRUIT_TYPES = [
+        { name: 'watermelon', category: 'fruit', material: 'fruit', radius: 42, color: '#ef4444', juice: '#ff3b47', rind: '#15803d', inner: '#bbf7d0' },
+        { name: 'apple',      category: 'fruit', material: 'fruit', radius: 33, color: '#dc2626', juice: '#f87171', rind: '#991b1b', inner: '#fef3c7' },
+        { name: 'orange',     category: 'fruit', material: 'fruit', radius: 34, color: '#f97316', juice: '#fb923c', rind: '#ea580c', inner: '#ffedd5' },
+        { name: 'lemon',      category: 'fruit', material: 'fruit', radius: 31, color: '#facc15', juice: '#fde047', rind: '#ca8a04', inner: '#fef9c3' },
+        { name: 'kiwi',       category: 'fruit', material: 'fruit', radius: 30, color: '#84cc16', juice: '#a3e635', rind: '#78350f', inner: '#ecfccb' },
+        { name: 'peach',      category: 'fruit', material: 'fruit', radius: 34, color: '#fb7185', juice: '#fda4af', rind: '#f43f5e', inner: '#ffe4e6' },
+        { name: 'banana',     category: 'fruit', material: 'fruit', radius: 37, color: '#facc15', juice: '#fef08a', rind: '#eab308', inner: '#fefce8' }
+      ];
+
+      const ASMR_TYPES = [
+        { name: 'gimbap',    category: 'asmr', material: 'soft',   radius: 36, color: '#111827', juice: '#fde047', rind: '#1f2937', inner: '#f8fafc' },
+        { name: 'bread',     category: 'asmr', material: 'soft',   radius: 36, color: '#d97706', juice: '#fde68a', rind: '#92400e', inner: '#fef3c7' },
+        { name: 'jelly',     category: 'asmr', material: 'soft',   radius: 33, color: '#c084fc', juice: '#f0abfc', rind: '#a855f7', inner: '#fae8ff' },
+        { name: 'tofu',      category: 'asmr', material: 'soft',   radius: 34, color: '#f8fafc', juice: '#e2e8f0', rind: '#cbd5e1', inner: '#ffffff' },
+        { name: 'chocolate', category: 'asmr', material: 'crunch', radius: 36, color: '#451a03', juice: '#78350f', rind: '#290f02', inner: '#92400e' },
+        { name: 'sponge',    category: 'asmr', material: 'soft',   radius: 35, color: '#facc15', juice: '#ffffff', rind: '#16a34a', inner: '#fef08a' },
+        { name: 'box',       category: 'asmr', material: 'crunch', radius: 38, color: '#b45309', juice: '#d97706', rind: '#78350f', inner: '#fde68a' }
+      ];
+
+      const ALL_TYPES = [...FRUIT_TYPES, ...ASMR_TYPES];
+
+      // 과일/오브젝트 전체 벡터 그리기
+      function drawFruitWhole(ctx, type, r) {
+        ctx.save();
+        switch (type.name) {
+          case 'watermelon': {
+            // 바깥 초록 껍질
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fillStyle = '#166534';
+            ctx.fill();
+            // 줄무늬
+            ctx.save();
+            ctx.clip();
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = r * 0.16;
+            for (let i = -2; i <= 2; i++) {
+              ctx.beginPath();
+              ctx.ellipse(i * r * 0.38, 0, r * 0.25, r * 1.1, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.restore();
+            // 하이라이트
+            ctx.beginPath();
+            ctx.arc(-r * 0.3, -r * 0.3, r * 0.28, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.fill();
+            break;
+          }
+          case 'apple': {
+            // 사과 본체
+            const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+            grad.addColorStop(0, '#ff5f56');
+            grad.addColorStop(0.7, '#dc2626');
+            grad.addColorStop(1, '#991b1b');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(0, -r * 0.72);
+            ctx.bezierCurveTo(r * 0.75, -r * 1.15, r * 1.15, r * 0.1, 0, r * 0.95);
+            ctx.bezierCurveTo(-r * 1.15, r * 0.1, -r * 0.75, -r * 1.15, 0, -r * 0.72);
+            ctx.fill();
+            // 꼭지
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, -r * 0.72);
+            ctx.quadraticCurveTo(r * 0.1, -r * 1.15, r * 0.2, -r * 1.1);
+            ctx.stroke();
+            // 잎사귀
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.ellipse(r * 0.28, -r * 0.9, r * 0.26, r * 0.13, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+            // 광택
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.36, -r * 0.25, r * 0.18, r * 0.28, 0.35, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.32)';
+            ctx.fill();
+            break;
+          }
+          case 'orange': {
+            const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+            grad.addColorStop(0, '#fdba74');
+            grad.addColorStop(0.55, '#f97316');
+            grad.addColorStop(1, '#c2410c');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+            // 미세한 점 질감
+            ctx.fillStyle = 'rgba(154, 52, 18, 0.25)';
+            for (let i = 0; i < 12; i++) {
+              const a = (i / 12) * Math.PI * 2;
+              ctx.beginPath();
+              ctx.arc(Math.cos(a) * r * 0.65, Math.sin(a) * r * 0.65, 2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            // 작은 잎
+            ctx.fillStyle = '#16a34a';
+            ctx.beginPath();
+            ctx.ellipse(r * 0.15, -r * 0.95, r * 0.22, r * 0.11, -0.4, 0, Math.PI * 2);
+            ctx.fill();
+            // 광택
+            ctx.beginPath();
+            ctx.arc(-r * 0.32, -r * 0.32, r * 0.22, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.28)';
+            ctx.fill();
+            break;
+          }
+          case 'lemon': {
+            const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r * 1.1);
+            grad.addColorStop(0, '#fef08a');
+            grad.addColorStop(0.6, '#facc15');
+            grad.addColorStop(1, '#ca8a04');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * 1.12, r * 0.82, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // 양끝 돌기
+            ctx.beginPath();
+            ctx.arc(-r * 1.1, 0, r * 0.16, 0, Math.PI * 2);
+            ctx.arc(r * 1.1, 0, r * 0.16, 0, Math.PI * 2);
+            ctx.fill();
+            // 광택
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.3, -r * 0.3, r * 0.3, r * 0.14, -0.25, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.38)';
+            ctx.fill();
+            break;
+          }
+          case 'kiwi': {
+            const grad = ctx.createRadialGradient(-r * 0.2, -r * 0.2, r * 0.1, 0, 0, r);
+            grad.addColorStop(0, '#a16207');
+            grad.addColorStop(0.8, '#713f12');
+            grad.addColorStop(1, '#451a03');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * 0.92, r * 1.02, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.16)';
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.25, -r * 0.25, r * 0.22, r * 0.32, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'peach': {
+            const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.3, r * 0.1, 0, 0, r);
+            grad.addColorStop(0, '#fecdd3');
+            grad.addColorStop(0.5, '#fb7185');
+            grad.addColorStop(1, '#e11d48');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(0, -r * 0.72);
+            ctx.bezierCurveTo(r * 0.95, -r * 1.1, r * 1.15, r * 0.3, 0, r * 0.95);
+            ctx.bezierCurveTo(-r * 1.15, r * 0.3, -r * 0.95, -r * 1.1, 0, -r * 0.72);
+            ctx.fill();
+            // 중앙 골
+            ctx.strokeStyle = 'rgba(159, 18, 57, 0.32)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(0, -r * 0.65);
+            ctx.quadraticCurveTo(r * 0.15, 0, 0, r * 0.85);
+            ctx.stroke();
+            // 잎
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.2, -r * 0.88, r * 0.26, r * 0.12, 0.45, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'banana': {
+            ctx.rotate(-0.25);
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = r * 0.56;
+            ctx.beginPath();
+            ctx.arc(0, r * 0.35, r * 0.95, Math.PI * 1.15, Math.PI * 1.85);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = r * 0.22;
+            ctx.beginPath();
+            ctx.arc(0, r * 0.27, r * 0.95, Math.PI * 1.2, Math.PI * 1.8);
+            ctx.stroke();
+
+            // 양끝 꼭지
+            ctx.fillStyle = '#713f12';
+            const lx = Math.cos(Math.PI * 1.15) * r * 0.95;
+            const ly = r * 0.35 + Math.sin(Math.PI * 1.15) * r * 0.95;
+            const rx = Math.cos(Math.PI * 1.85) * r * 0.95;
+            const ry = r * 0.35 + Math.sin(Math.PI * 1.85) * r * 0.95;
+            ctx.beginPath();
+            ctx.arc(lx, ly, 5, 0, Math.PI * 2);
+            ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'gimbap': {
+            // 김밥 (검은 김 외피 + 흰 밥 + 속재료)
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fillStyle = '#18181b';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fill();
+            // 단무지
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(-r * 0.45, -r * 0.18, r * 0.4, r * 0.36);
+            // 당근
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(r * 0.05, -r * 0.35, r * 0.32, r * 0.3);
+            // 시금치
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.arc(r * 0.18, r * 0.25, r * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+            // 햄
+            ctx.fillStyle = '#fb7185';
+            ctx.fillRect(-r * 0.38, r * 0.16, r * 0.38, r * 0.2);
+            break;
+          }
+          case 'bread': {
+            // 식빵 (노릇한 테두리 + 폭신한 속)
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.88, -r * 0.82, r * 1.76, r * 1.7, r * 0.28);
+            ctx.fill();
+            ctx.fillStyle = '#fef3c7';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.72, -r * 0.65, r * 1.44, r * 1.38, r * 0.2);
+            ctx.fill();
+            // 기공 디테일
+            ctx.fillStyle = 'rgba(217, 119, 6, 0.18)';
+            ctx.beginPath();
+            ctx.arc(-r * 0.25, -r * 0.15, 3.5, 0, Math.PI * 2);
+            ctx.arc(r * 0.28, r * 0.18, 4, 0, Math.PI * 2);
+            ctx.arc(0, -r * 0.32, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'jelly': {
+            // 말랑 젤리 큐브 (반투명 파스텔)
+            ctx.globalAlpha = 0.88;
+            const grad = ctx.createLinearGradient(-r, -r, r, r);
+            grad.addColorStop(0, '#f0abfc');
+            grad.addColorStop(0.5, '#c084fc');
+            grad.addColorStop(1, '#818cf8');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.82, -r * 0.82, r * 1.64, r * 1.64, r * 0.38);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            // 말랑 광택
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.32, -r * 0.34, r * 0.26, r * 0.13, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'tofu': {
+            // 두부 (하얀 사각 블록 + 미세한 입체감)
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.86, -r * 0.72, r * 1.72, r * 1.5, r * 0.16);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.86, -r * 0.82, r * 1.72, r * 1.4, r * 0.16);
+            ctx.fill();
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            // 부드러운 하이라이트
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            ctx.fillRect(-r * 0.68, -r * 0.62, r * 0.5, r * 0.14);
+            break;
+          }
+          case 'chocolate': {
+            // 판 초콜릿 (조각선 디테일)
+            ctx.fillStyle = '#451a03';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.92, -r * 0.76, r * 1.84, r * 1.52, r * 0.14);
+            ctx.fill();
+            const cols = 3;
+            const rows = 2;
+            const cw = (r * 1.56) / cols;
+            const ch = (r * 1.24) / rows;
+            for (let gx = 0; gx < cols; gx++) {
+              for (let gy = 0; gy < rows; gy++) {
+                const px = -r * 0.78 + gx * cw + 3;
+                const py = -r * 0.62 + gy * ch + 3;
+                ctx.fillStyle = '#78350f';
+                ctx.beginPath();
+                ctx.roundRect(px, py, cw - 6, ch - 6, 4);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(255,255,255,0.14)';
+                ctx.fillRect(px + 2, py + 2, cw - 12, 4);
+              }
+            }
+            break;
+          }
+          case 'sponge': {
+            // 수세미 스펀지 (노란 스펀지 + 초록 수세미 층 + 구멍)
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.9, -r * 0.65, r * 1.8, r * 1.3, r * 0.22);
+            ctx.fill();
+            // 초록 수세미 윗면
+            ctx.fillStyle = '#16a34a';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.9, -r * 0.65, r * 1.8, r * 0.42, [r * 0.22, r * 0.22, 2, 2]);
+            ctx.fill();
+            // 스펀지 기공
+            ctx.fillStyle = 'rgba(161, 98, 7, 0.35)';
+            const holes = [[-0.45, 0.1, 4], [0.1, 0.28, 5], [0.5, 0.05, 3.5], [-0.15, -0.02, 3], [0.35, 0.4, 3]];
+            for (const [hx, hy, hr] of holes) {
+              ctx.beginPath();
+              ctx.arc(hx * r, hy * r, hr, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+          }
+          case 'box': {
+            // 택배 박스 (갈색 골판지 + 테이프)
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.roundRect(-r * 0.88, -r * 0.82, r * 1.76, r * 1.64, r * 0.1);
+            ctx.fill();
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            // 박스 중앙 테이프
+            ctx.fillStyle = '#fde68a';
+            ctx.globalAlpha = 0.85;
+            ctx.fillRect(-r * 0.2, -r * 0.82, r * 0.4, r * 1.64);
+            ctx.fillRect(-r * 0.88, -r * 0.16, r * 1.76, r * 0.32);
+            ctx.globalAlpha = 1;
+            // 작은 바코드 스티커
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(r * 0.28, r * 0.24, r * 0.44, r * 0.32);
+            ctx.fillStyle = '#1f2937';
+            for (let i = 0; i < 4; i++) {
+              ctx.fillRect(r * 0.33 + i * 5, r * 0.29, 2, r * 0.22);
+            }
+            break;
+          }
+        }
+        ctx.restore();
+      }
+
+      // 반으로 갈라진 과일 단면 그리기
+      function drawFruitHalf(ctx, type, r, side) {
+        ctx.save();
+        // side: -1 (왼쪽/아래쪽), +1 (오른쪽/위쪽)
+        ctx.beginPath();
+        if (side < 0) {
+          ctx.rect(-r * 1.6, -r * 1.6, r * 1.6, r * 3.2);
+        } else {
+          ctx.rect(0, -r * 1.6, r * 1.6, r * 3.2);
+        }
+        ctx.clip();
+
+        // 외피 먼저
+        drawFruitWhole(ctx, type, r);
+
+        // 과육 단면 표시
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
+        if (type.name === 'watermelon') {
+          ctx.fillStyle = '#bbf7d0';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+          ctx.fillStyle = '#ef4444';
+          ctx.fill();
+          // 수박 씨
+          ctx.fillStyle = '#1f2937';
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2 + 0.3;
+            ctx.beginPath();
+            ctx.ellipse(Math.cos(a) * r * 0.44, Math.sin(a) * r * 0.44, 2.5, 4.5, a, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (type.name === 'kiwi') {
+          ctx.fillStyle = '#84cc16';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+          ctx.fillStyle = '#ecfccb';
+          ctx.fill();
+          ctx.fillStyle = '#111827';
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * r * 0.46, Math.sin(a) * r * 0.46, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (type.name === 'orange' || type.name === 'lemon') {
+          ctx.fillStyle = type.inner;
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
+          ctx.fillStyle = type.color;
+          ctx.fill();
+          ctx.strokeStyle = type.inner;
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
+            ctx.stroke();
+          }
+        } else {
+          ctx.fillStyle = type.inner;
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 단면 테두리 하이라이트
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.9);
+        ctx.lineTo(0, r * 0.9);
+        ctx.stroke();
+      }
+
+      // 폭탄 그리기
+      function drawBomb(ctx, r, time) {
+        ctx.save();
+        // 본체 그림자
+        const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+        grad.addColorStop(0, '#4b5563');
+        grad.addColorStop(0.55, '#1f2937');
+        grad.addColorStop(1, '#030712');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 붉은 위험 테두리 펄스
+        const pulse = (Math.sin(time * 12) + 1) * 0.5;
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.4 + pulse * 0.55})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // X 마크
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.28, -r * 0.28);
+        ctx.lineTo(r * 0.28, r * 0.28);
+        ctx.moveTo(r * 0.28, -r * 0.28);
+        ctx.lineTo(-r * 0.28, r * 0.28);
+        ctx.stroke();
+
+        // 심지 소켓
+        ctx.fillStyle = '#374151';
+        ctx.fillRect(-r * 0.22, -r * 1.1, r * 0.44, r * 0.25);
+
+        // 심지
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.05);
+        ctx.quadraticCurveTo(r * 0.35, -r * 1.38, r * 0.55, -r * 1.22);
+        ctx.stroke();
+
+        // 불꽃 스파크
+        const sparkR = 6 + Math.sin(time * 30) * 3;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(r * 0.55, -r * 1.22, sparkR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(r * 0.55, -r * 1.22, sparkR * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 5. 게임 상태 변수
+      // ============================================================
+      const state = {
+        phase: 'menu', // 'menu' | 'playing' | 'gameover'
+        mode: 'classic', // 'classic' | 'timeattack'
+        score: 0,
+        best: 0,
+        lives: 3,
+        maxLives: 3,
+        timeLeft: 60,
+        maxCombo: 0,
+        asmrIntensity: 'frenzy', // 'normal' | 'frenzy' | 'chaos'
+        asmrTotal: 0,
+        asmrNoteStep: 0,
+        spawnTimer: 0,
+        elapsed: 0,
+        hitstop: 0,
+        shake: 0,
+        flashAlpha: 0,
+        flashColor: '#ffffff'
+      };
+
+      let items = [];        // 공중 과일/폭탄
+      let halves = [];       // 잘린 과일 반쪽
+      let particles = [];    // 과즙 파티클 & 폭발 파편
+      let stains = [];       // 나무 도마 위 과즙 자국
+      let popups = [];       // 콤보/점수 팝업 텍스트
+      let bladePoints = [];  // 검 궤적 포인트
+
+      // 콤보 추적 (한 번의 스와이프 윈도우)
+      let comboCount = 0;
+      let comboTimer = 0;
+      let comboLastPos = { x: width / 2, y: height / 2 };
+
+      // 포인터 입력 상태
+      const pointer = {
+        down: false,
+        x: 0,
+        y: 0,
+        prevX: 0,
+        prevY: 0,
+        lastSwipeSound: 0
+      };
+
+      // ============================================================
+      // 6. UI 업데이트 함수
+      // ============================================================
+      function updateLivesUI(lostIndex = -1) {
+        livesBox.innerHTML = '';
+        for (let i = 0; i < state.maxLives; i++) {
+          const span = document.createElement('span');
+          span.className = 'text-xl sm:text-2xl leading-none transition-transform';
+          span.textContent = i < state.lives ? '❤️' : '🖤';
+          if (i === lostIndex) span.classList.add('heart-lost');
+          livesBox.appendChild(span);
+        }
+      }
+
+      function updateScoreUI() {
+        scoreText.textContent = state.score;
+        if (state.mode === 'asmr') {
+          bestHudText.textContent = state.asmrTotal;
+        } else {
+          if (state.score > state.best) {
+            state.best = state.score;
+          }
+          bestHudText.textContent = state.best;
+        }
+      }
+
+      // 강도 버튼 UI 활성화
+      function setAsmrIntensity(level) {
+        state.asmrIntensity = level;
+        intensityBtns.forEach((btn) => {
+          const isActive = btn.dataset.intensity === level;
+          btn.classList.toggle('bg-pink-500', isActive);
+          btn.classList.toggle('text-white', isActive);
+          btn.classList.toggle('shadow', isActive);
+          btn.classList.toggle('bg-white/10', !isActive);
+          btn.classList.toggle('text-amber-100', !isActive);
+        });
+      }
+
+      // 도마 비우기
+      function clearBoard() {
+        items = [];
+        halves = [];
+        stains = [];
+        particles = [];
+        popups.push({
+          x: width / 2,
+          y: height / 2,
+          text: '도마 깨끗! ✨',
+          sub: '',
+          color: '#fde047',
+          life: 0.75,
+          maxLife: 0.75
+        });
+        AudioEngine.playSoft(7);
+      }
+
+      // ============================================================
+      // 7. 게임 시작 / 종료 로직
+      // ============================================================
+      function startGame(mode) {
+        AudioEngine.init();
+        state.phase = 'playing';
+        state.mode = mode;
+        state.score = 0;
+        state.best = getBestScore(mode);
+        state.asmrTotal = getBestScore('asmr');
+        state.asmrNoteStep = 0;
+        state.lives = state.maxLives;
+        state.timeLeft = 60;
+        state.maxCombo = 0;
+        state.spawnTimer = mode === 'asmr' ? 0.12 : 0.45;
+        state.elapsed = 0;
+        state.hitstop = 0;
+        state.shake = 0;
+        state.flashAlpha = 0;
+
+        items = [];
+        halves = [];
+        particles = [];
+        stains = [];
+        popups = [];
+        bladePoints = [];
+        comboCount = 0;
+        comboTimer = 0;
+
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        hud.classList.remove('hidden');
+        hud.classList.add('flex');
+
+        if (mode === 'timeattack') {
+          hudIcon.textContent = '🍉';
+          scoreLabel.textContent = '점수';
+          bestHudLabel.textContent = '🏆 최고:';
+          timerBox.classList.remove('hidden');
+          timerBox.classList.add('flex');
+          asmrControls.classList.add('hidden');
+          asmrControls.classList.remove('flex');
+          asmrMenuBtn.classList.add('hidden');
+          asmrMenuBtn.classList.remove('flex');
+          livesBox.classList.add('hidden');
+          timerText.textContent = '60';
+          timerText.classList.remove('text-red-400');
+          timerText.classList.add('text-yellow-300');
+        } else if (mode === 'asmr') {
+          hudIcon.textContent = '✨';
+          scoreLabel.textContent = '이번 싹둑';
+          bestHudLabel.textContent = '총 썬 수:';
+          timerBox.classList.add('hidden');
+          timerBox.classList.remove('flex');
+          asmrControls.classList.remove('hidden');
+          asmrControls.classList.add('flex');
+          asmrMenuBtn.classList.remove('hidden');
+          asmrMenuBtn.classList.add('flex');
+          livesBox.classList.add('hidden');
+          setAsmrIntensity(state.asmrIntensity);
+        } else {
+          hudIcon.textContent = '🍉';
+          scoreLabel.textContent = '점수';
+          bestHudLabel.textContent = '🏆 최고:';
+          timerBox.classList.add('hidden');
+          timerBox.classList.remove('flex');
+          asmrControls.classList.add('hidden');
+          asmrControls.classList.remove('flex');
+          asmrMenuBtn.classList.add('hidden');
+          asmrMenuBtn.classList.remove('flex');
+          livesBox.classList.remove('hidden');
+          updateLivesUI();
+        }
+
+        updateScoreUI();
+      }
+
+      function endGame(reason) {
+        if (state.phase === 'gameover') return;
+        state.phase = 'gameover';
+
+        const prevBest = getBestScore(state.mode);
+        const isNew = state.score > prevBest;
+        if (isNew) {
+          setBestScore(state.mode, state.score);
+          state.best = state.score;
+        }
+
+        hud.classList.add('hidden');
+        hud.classList.remove('flex');
+        gameOverScreen.classList.remove('hidden');
+        gameOverScreen.classList.add('flex');
+
+        gameOverReason.textContent = reason;
+        finalModeText.textContent = state.mode === 'classic' ? '클래식 모드' : '타임어택 모드';
+        finalScoreText.textContent = state.score;
+        finalBestText.textContent = state.best;
+        finalComboText.textContent = `${state.maxCombo} 콤보`;
+        newRecordBadge.classList.toggle('hidden', !isNew);
+        refreshStartBestUI();
+      }
+
+      function goToMenu() {
+        state.phase = 'menu';
+        hud.classList.add('hidden');
+        hud.classList.remove('flex');
+        gameOverScreen.classList.add('hidden');
+        gameOverScreen.classList.remove('flex');
+        startScreen.classList.remove('hidden');
+        refreshStartBestUI();
+      }
+
+      // ============================================================
+      // 8. 스폰 및 물리 로직
+      // ============================================================
+      function spawnWave() {
+        const isAsmr = state.mode === 'asmr';
+        const diff = Math.min(state.elapsed / 55, 1);
+
+        let count;
+        let bombChance = 0;
+
+        if (isAsmr) {
+          if (state.asmrIntensity === 'normal') count = 3 + Math.floor(Math.random() * 3);
+          else if (state.asmrIntensity === 'chaos') count = 8 + Math.floor(Math.random() * 6);
+          else count = 5 + Math.floor(Math.random() * 4); // frenzy
+          bombChance = 0; // 스트레스 해소 모드는 폭탄 없음
+        } else {
+          count = Math.floor(1 + Math.random() * (2.6 + diff * 1.8));
+          bombChance = state.mode === 'classic' ? 0.14 + diff * 0.1 : 0.12 + diff * 0.06;
+        }
+
+        // 화면 내 오브젝트 과다 누적 방지 (최대 45개)
+        const maxItems = isAsmr ? 45 : 24;
+        count = Math.min(count, Math.max(0, maxItems - items.length));
+        if (count <= 0) return;
+
+        // 일정 확률로 초대형(분열) 오브젝트 1개 추가 스폰 (화면에 이미 초대형이 없을 때)
+        const hasGiant = items.some((it) => it.splitLevel === 2);
+        const giantChance = isAsmr ? 0.28 : 0.16;
+        if (!hasGiant && Math.random() < giantChance && items.length < maxItems) {
+          const gType = isAsmr
+            ? ALL_TYPES[Math.floor(Math.random() * ALL_TYPES.length)]
+            : FRUIT_TYPES[Math.floor(Math.random() * FRUIT_TYPES.length)];
+          const gRadius = gType.radius * (width < 520 ? 1.85 : 2.15);
+          const gx = width * (0.25 + Math.random() * 0.5);
+          const gy = height + gRadius + 30;
+          const gGravity = 380; // 일반보다 훨씬 천천히 올라갔다 내려옴
+          const gPeak = height * (0.68 + Math.random() * 0.14);
+          const gVy = -Math.sqrt(2 * gGravity * gPeak);
+
+          items.push({
+            id: Math.random(),
+            isBomb: false,
+            type: gType,
+            radius: gRadius,
+            x: gx,
+            y: gy,
+            vx: (width / 2 - gx) * 0.25,
+            vy: gVy,
+            gravity: gGravity,
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 1.4,
+            sliced: false,
+            splitLevel: 2, // 2: 초대형(3개로 분열) -> 1: 중형(2개로 분열) -> 0: 일반
+            sliceCooldown: 0
+          });
+        }
+
+        for (let i = 0; i < count; i++) {
+          const isBomb = !isAsmr && (
+            i === 0 && count > 1 && Math.random() < bombChance
+              ? true
+              : (count === 1 ? Math.random() < bombChance * 0.5 : Math.random() < bombChance * 0.45)
+          );
+
+          // 스트레스 해소 모드는 14종 골고루, 일반 모드는 과일 위주 + 가끔 신규 오브젝트
+          const type = isAsmr
+            ? ALL_TYPES[Math.floor(Math.random() * ALL_TYPES.length)]
+            : (Math.random() < 0.22
+                ? ASMR_TYPES[Math.floor(Math.random() * ASMR_TYPES.length)]
+                : FRUIT_TYPES[Math.floor(Math.random() * FRUIT_TYPES.length)]);
+
+          const radius = isBomb ? 32 : type.radius * (width < 520 ? 0.88 : 1.0);
+
+          const margin = Math.max(50, width * 0.08);
+          const x = margin + Math.random() * (width - margin * 2);
+          const y = height + radius + 20 + i * (isAsmr ? 14 : 25);
+
+          // 중앙 방향으로 적당히 포물선 유도
+          const targetX = width * (0.15 + Math.random() * 0.7);
+          const vx = (targetX - x) * (0.65 + Math.random() * 0.4);
+
+          // 화면 높이의 68%~88% 정도까지 솟구치는 초기 속도 계산 (v^2 = 2gh)
+          const gravity = 980;
+          const peakHeight = height * (0.62 + Math.random() * 0.26);
+          const vy = -Math.sqrt(2 * gravity * peakHeight);
+
+          items.push({
+            id: Math.random(),
+            isBomb,
+            type,
+            radius,
+            x,
+            y,
+            vx,
+            vy,
+            gravity,
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 6,
+            sliced: false,
+            splitLevel: 0,
+            sliceCooldown: 0
+          });
+        }
+      }
+
+      // 선분과 원의 충돌 판정 (빠른 스와이프도 정확히 감지)
+      function lineIntersectsCircle(x1, y1, x2, y2, cx, cy, r) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        let t = 0;
+        if (lenSq > 0.0001) {
+          t = Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / lenSq));
+        }
+        const nearX = x1 + t * dx;
+        const nearY = y1 + t * dy;
+        const distSq = (cx - nearX) ** 2 + (cy - nearY) ** 2;
+        return distSq <= r * r;
+      }
+
+      // 과일 베기 처리
+      function sliceFruit(item, cutAngle) {
+        if (item.sliceCooldown > 0) return;
+        item.sliced = true;
+        state.score += 1;
+        comboCount += 1;
+        comboTimer = 0.22;
+        comboLastPos = { x: item.x, y: item.y };
+
+        if (state.mode === 'asmr') {
+          state.asmrTotal += 1;
+          setBestScore('asmr', state.asmrTotal);
+        }
+
+        if (comboCount > state.maxCombo) {
+          state.maxCombo = comboCount;
+        }
+
+        // 히트스톱 & 미세한 화면 흔들림
+        state.hitstop = Math.max(state.hitstop, state.mode === 'asmr' ? 0.012 : 0.028);
+        state.shake = Math.max(state.shake, item.splitLevel > 0 ? 11 : (state.mode === 'asmr' ? 4 : 5));
+
+        // 물성별 Web Audio API ASMR 사운드
+        if (item.type.material === 'crunch') {
+          AudioEngine.playCrunch(comboCount);
+        } else if (item.type.material === 'soft') {
+          AudioEngine.playSoft(state.asmrNoteStep++);
+        } else {
+          AudioEngine.playSlice(comboCount);
+        }
+
+        // 초대형/중형 오브젝트는 여러 개의 작은 오브젝트로 쪼개짐
+        if (item.splitLevel > 0) {
+          const nextLevel = item.splitLevel - 1;
+          const pieceCount = item.splitLevel === 2 ? 3 : 2;
+          const nextRadius = item.splitLevel === 2
+            ? item.type.radius * (width < 520 ? 1.25 : 1.42)
+            : item.type.radius * (width < 520 ? 0.85 : 0.96);
+
+          AudioEngine.playCombo(item.splitLevel + 1);
+          popups.push({
+            x: item.x,
+            y: item.y - item.radius * 0.4,
+            text: item.splitLevel === 2 ? '쪼개짐! 💥' : '와장창! ✨',
+            sub: `${pieceCount}조각 분열!`,
+            color: item.splitLevel === 2 ? '#fde047' : '#f9a8d4',
+            life: 0.85,
+            maxLife: 0.85
+          });
+
+          for (let p = 0; p < pieceCount; p++) {
+            const spread = (p - (pieceCount - 1) / 2) * (150 + Math.random() * 50);
+            items.push({
+              id: Math.random(),
+              isBomb: false,
+              type: item.type,
+              radius: nextRadius,
+              x: item.x + (p - (pieceCount - 1) / 2) * (nextRadius * 0.6),
+              y: item.y,
+              vx: item.vx * 0.3 + spread,
+              vy: Math.min(-260, item.vy * 0.45) - Math.random() * 140,
+              gravity: item.splitLevel === 2 ? 520 : 880,
+              angle: Math.random() * Math.PI * 2,
+              spin: (Math.random() - 0.5) * 7,
+              sliced: false,
+              splitLevel: nextLevel,
+              sliceCooldown: 0.22 // 방금 쪼개진 조각이 한 번에 다 베이지 않도록 짧은 유예
+            });
+          }
+        }
+
+        // 반으로 갈라진 두 조각 생성
+        const perpX = Math.cos(cutAngle + Math.PI / 2);
+        const perpY = Math.sin(cutAngle + Math.PI / 2);
+
+        for (const side of [-1, 1]) {
+          halves.push({
+            type: item.type,
+            radius: item.radius,
+            side,
+            x: item.x + perpX * side * 6,
+            y: item.y + perpY * side * 6,
+            vx: item.vx * 0.45 + perpX * side * (140 + Math.random() * 80),
+            vy: item.vy * 0.45 - 80 + Math.random() * 60,
+            gravity: item.gravity * 1.1,
+            angle: cutAngle,
+            spin: side * (4 + Math.random() * 4),
+            alpha: 1
+          });
+        }
+        // 잘린 조각 개수 제한 (성능 최적화)
+        if (halves.length > 42) halves.splice(0, halves.length - 42);
+
+        // 오브젝트 고유 파티클 스플래시 (과즙 / 빵가루 / 거품 방울 / 부스러기)
+        const basePCount = item.type.name === 'sponge' ? 12 : 10;
+        const pCount = state.mode === 'asmr' && state.asmrIntensity === 'chaos' ? 7 : basePCount;
+        for (let i = 0; i < pCount; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const isFoam = item.type.name === 'sponge';
+          const spd = isFoam ? (70 + Math.random() * 200) : (120 + Math.random() * 320);
+          particles.push({
+            x: item.x,
+            y: item.y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd - (isFoam ? 130 : 90),
+            gravity: isFoam ? -60 : (item.type.name === 'bread' || item.type.material === 'crunch' ? 540 : 720),
+            size: isFoam ? (5 + Math.random() * 9) : (3 + Math.random() * 6),
+            color: isFoam ? (i % 2 === 0 ? '#ffffff' : '#bae6fd') : (i % 3 === 0 ? item.type.inner : item.type.juice),
+            isBubble: isFoam,
+            life: (isFoam ? 0.55 : 0.38) + Math.random() * 0.25,
+            maxLife: 0.8
+          });
+        }
+        // 파티클 개수 제한
+        if (particles.length > 160) particles.splice(0, particles.length - 160);
+
+        // 나무 도마 위 과즙 자국
+        stains.push({
+          x: item.x,
+          y: item.y,
+          radius: item.radius * (0.9 + Math.random() * 0.45),
+          color: item.type.juice,
+          alpha: 0.34,
+          blobs: Array.from({ length: 4 }, () => ({
+            dx: (Math.random() - 0.5) * item.radius * 1.3,
+            dy: (Math.random() - 0.5) * item.radius * 1.3,
+            r: 4 + Math.random() * 9
+          }))
+        });
+        // 과즙 자국 개수 제한
+        if (stains.length > 28) stains.splice(0, stains.length - 28);
+
+        updateScoreUI();
+      }
+
+      // 콤보 보상 확정
+      function flushCombo() {
+        if (comboCount >= 3) {
+          const bonus = comboCount;
+          state.score += bonus;
+          state.shake = Math.max(state.shake, 9);
+          AudioEngine.playCombo(comboCount);
+
+          const label = state.mode === 'asmr'
+            ? (comboCount >= 6 ? 'ASMR 폭주! ✨' : `${comboCount}연속 싹둑!`)
+            : `${comboCount} COMBO!`;
+
+          popups.push({
+            x: comboLastPos.x,
+            y: Math.max(85, comboLastPos.y - 20),
+            text: label,
+            sub: `+${bonus}`,
+            color: state.mode === 'asmr' ? '#f472b6' : '#fde047',
+            life: 0.95,
+            maxLife: 0.95
+          });
+          updateScoreUI();
+        }
+        comboCount = 0;
+        comboTimer = 0;
+      }
+
+      // 폭탄 베기 처리
+      function triggerBomb(item) {
+        item.sliced = true;
+        AudioEngine.playBomb();
+        state.shake = 22;
+        state.flashColor = '#ff5a36';
+        state.flashAlpha = 0.75;
+
+        // 폭발 파티클
+        for (let i = 0; i < 36; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 160 + Math.random() * 480;
+          particles.push({
+            x: item.x,
+            y: item.y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            gravity: 350,
+            size: 5 + Math.random() * 11,
+            color: i % 3 === 0 ? '#fef08a' : (i % 2 === 0 ? '#f97316' : '#1f2937'),
+            life: 0.55 + Math.random() * 0.45,
+            maxLife: 1
+          });
+        }
+
+        if (state.mode === 'classic') {
+          state.lives = 0;
+          updateLivesUI(0);
+          setTimeout(() => endGame('💣 폭탄이 폭발했습니다!'), 280);
+        } else {
+          // 타임어택에서는 5초 감점 + 경고 팝업
+          state.timeLeft = Math.max(0, state.timeLeft - 5);
+          popups.push({
+            x: item.x,
+            y: item.y,
+            text: 'BOOM!',
+            sub: '-5초',
+            color: '#ff6b6b',
+            life: 0.9,
+            maxLife: 0.9
+          });
+        }
+      }
+
+      // ============================================================
+      // 9. 입력 이벤트 (마우스 + 터치 통합)
+      // ============================================================
+      function handlePointerDown(x, y) {
+        AudioEngine.init();
+        pointer.down = true;
+        pointer.x = x;
+        pointer.y = y;
+        pointer.prevX = x;
+        pointer.prevY = y;
+        if (state.phase === 'playing') {
+          bladePoints.push({ x, y, life: 0.16 });
+        }
+      }
+
+      function handlePointerMove(x, y) {
+        if (!pointer.down) return;
+        pointer.prevX = pointer.x;
+        pointer.prevY = pointer.y;
+        pointer.x = x;
+        pointer.y = y;
+
+        if (state.phase !== 'playing') return;
+
+        const dist = Math.hypot(x - pointer.prevX, y - pointer.prevY);
+        bladePoints.push({ x, y, life: 0.16 });
+        if (bladePoints.length > 24) bladePoints.shift();
+
+        const now = performance.now();
+        if (dist > 28 && now - pointer.lastSwipeSound > 130) {
+          AudioEngine.playSwipe();
+          pointer.lastSwipeSound = now;
+        }
+
+        if (dist > 3) {
+          const cutAngle = Math.atan2(y - pointer.prevY, x - pointer.prevX);
+          for (const item of items) {
+            if (item.sliced) continue;
+            if (lineIntersectsCircle(pointer.prevX, pointer.prevY, x, y, item.x, item.y, item.radius * 1.08)) {
+              if (item.isBomb) {
+                triggerBomb(item);
+              } else {
+                sliceFruit(item, cutAngle);
+              }
+            }
+          }
+        }
+      }
+
+      function handlePointerUp() {
+        pointer.down = false;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handlePointerDown(e.clientX, e.clientY);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        e.preventDefault();
+        handlePointerMove(e.clientX, e.clientY);
+      });
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
+
+      // 버튼 이벤트 바인딩
+      startClassicBtn.addEventListener('click', () => startGame('classic'));
+      startTimeBtn.addEventListener('click', () => startGame('timeattack'));
+      startAsmrBtn.addEventListener('click', () => startGame('asmr'));
+      clearBoardBtn.addEventListener('click', clearBoard);
+      asmrMenuBtn.addEventListener('click', goToMenu);
+      intensityBtns.forEach((btn) => {
+        btn.addEventListener('click', () => setAsmrIntensity(btn.dataset.intensity));
+      });
+      restartBtn.addEventListener('click', () => startGame(state.mode));
+      menuBtn.addEventListener('click', goToMenu);
+      muteBtn.addEventListener('click', () => {
+        AudioEngine.init();
+        AudioEngine.toggleMute();
+      });
+      muteBtnStart.addEventListener('click', () => {
+        AudioEngine.init();
+        AudioEngine.toggleMute();
+      });
+
+      // ============================================================
+      // 10. 메인 게임 루프 (60fps)
+      // ============================================================
+      let lastTime = performance.now();
+
+      function update(dt) {
+        // 화면 흔들림 / 플래시 감쇠
+        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 45);
+        if (state.flashAlpha > 0) state.flashAlpha = Math.max(0, state.flashAlpha - dt * 2.4);
+
+        // 히트스톱 중에는 물리 일시정지
+        if (state.hitstop > 0) {
+          state.hitstop = Math.max(0, state.hitstop - dt);
+          return;
+        }
+
+        // 검 궤적 수명 감소
+        for (let i = bladePoints.length - 1; i >= 0; i--) {
+          bladePoints[i].life -= dt;
+          if (bladePoints[i].life <= 0) bladePoints.splice(i, 1);
+        }
+
+        // 과즙 자국 서서히 사라짐
+        for (let i = stains.length - 1; i >= 0; i--) {
+          stains[i].alpha -= dt * 0.085;
+          if (stains[i].alpha <= 0) stains.splice(i, 1);
+        }
+
+        // 파티클 업데이트
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.vy += p.gravity * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // 팝업 텍스트 업데이트
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pop = popups[i];
+          pop.y -= 55 * dt;
+          pop.life -= dt;
+          if (pop.life <= 0) popups.splice(i, 1);
+        }
+
+        // 잘린 과일 반쪽 업데이트
+        for (let i = halves.length - 1; i >= 0; i--) {
+          const h = halves[i];
+          h.vy += h.gravity * dt;
+          h.x += h.vx * dt;
+          h.y += h.vy * dt;
+          h.angle += h.spin * dt;
+          if (h.y > height + 120) halves.splice(i, 1);
+        }
+
+        if (state.phase !== 'playing') return;
+
+        state.elapsed += dt;
+
+        // 콤보 타이머 체크
+        if (comboTimer > 0) {
+          comboTimer -= dt;
+          if (comboTimer <= 0) flushCombo();
+        }
+
+        // 타임어택 타이머
+        if (state.mode === 'timeattack') {
+          state.timeLeft -= dt;
+          const sec = Math.max(0, Math.ceil(state.timeLeft));
+          timerText.textContent = sec;
+          if (sec <= 10) {
+            timerText.classList.remove('text-yellow-300');
+            timerText.classList.add('text-red-400');
+          }
+          if (state.timeLeft <= 0) {
+            endGame('⏱️ 시간이 종료되었습니다!');
+            return;
+          }
+        }
+
+        // 과일/폭탄 스폰
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnWave();
+          if (state.mode === 'asmr') {
+            if (state.asmrIntensity === 'normal') state.spawnTimer = 0.85 + Math.random() * 0.25;
+            else if (state.asmrIntensity === 'chaos') state.spawnTimer = 0.34 + Math.random() * 0.16;
+            else state.spawnTimer = 0.52 + Math.random() * 0.22; // frenzy
+          } else {
+            const speedUp = Math.min(state.elapsed / 70, 0.55);
+            state.spawnTimer = 1.45 - speedUp + Math.random() * 0.55;
+          }
+        }
+
+        // 공중 과일/폭탄 물리 업데이트 및 화면 이탈 처리
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          if (item.sliced) {
+            items.splice(i, 1);
+            continue;
+          }
+
+          if (item.sliceCooldown > 0) {
+            item.sliceCooldown = Math.max(0, item.sliceCooldown - dt);
+          }
+
+          item.vy += item.gravity * dt;
+          item.x += item.vx * dt;
+          item.y += item.vy * dt;
+          item.angle += item.spin * dt;
+
+          // 화면 아래로 떨어진 경우
+          if (item.vy > 0 && item.y > height + item.radius + 40) {
+            if (!item.isBomb && state.mode === 'classic') {
+              state.lives = Math.max(0, state.lives - 1);
+              updateLivesUI(state.lives);
+              AudioEngine.playMiss();
+              state.shake = Math.max(state.shake, 7);
+              if (state.lives <= 0) {
+                endGame('💔 과일을 3번 놓쳤습니다!');
+              }
+            }
+            items.splice(i, 1);
+          }
+        }
+      }
+
+      function render() {
+        ctx.save();
+        ctx.clearRect(0, 0, width, height);
+
+        // 화면 흔들림 적용
+        if (state.shake > 0) {
+          const sx = (Math.random() - 0.5) * state.shake * 2;
+          const sy = (Math.random() - 0.5) * state.shake * 2;
+          ctx.translate(sx, sy);
+        }
+
+        // 1. 나무 도마 위 과즙 자국
+        for (const s of stains) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, s.alpha);
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+          ctx.fill();
+          for (const b of s.blobs) {
+            ctx.beginPath();
+            ctx.arc(s.x + b.dx, s.y + b.dy, b.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 2. 공중 과일 & 폭탄 (성능을 위해 shadowBlur 제거)
+        for (const item of items) {
+          ctx.save();
+          ctx.translate(item.x, item.y);
+          ctx.rotate(item.angle);
+          if (item.isBomb) {
+            drawBomb(ctx, item.radius, state.elapsed);
+          } else {
+            drawFruitWhole(ctx, item.type, item.radius);
+            // 초대형/중형 분열 오브젝트 강조 테두리
+            if (item.splitLevel > 0) {
+              const pulse = (Math.sin(state.elapsed * 10) + 1) * 0.5;
+              ctx.strokeStyle = item.splitLevel === 2
+                ? `rgba(254, 240, 138, ${0.55 + pulse * 0.4})`
+                : `rgba(249, 168, 212, ${0.45 + pulse * 0.35})`;
+              ctx.lineWidth = item.splitLevel === 2 ? 5 : 3;
+              ctx.beginPath();
+              ctx.arc(0, 0, item.radius + 5, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+
+          // 분열 횟수 뱃지 표시
+          if (!item.isBomb && item.splitLevel > 0) {
+            ctx.save();
+            ctx.font = '900 18px Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const badgeText = item.splitLevel === 2 ? '×3' : '×2';
+            const bx = item.x + item.radius * 0.65;
+            const by = item.y - item.radius * 0.65;
+            ctx.fillStyle = item.splitLevel === 2 ? '#f59e0b' : '#ec4899';
+            ctx.beginPath();
+            ctx.arc(bx, by, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(badgeText, bx, by + 1);
+            ctx.restore();
+          }
+        }
+
+        // 3. 잘린 과일 반쪽
+        for (const h of halves) {
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          ctx.rotate(h.angle);
+          drawFruitHalf(ctx, h.type, h.radius, h.side);
+          ctx.restore();
+        }
+
+        // 4. 과즙 및 폭발 파티클
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          if (p.isBubble) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 5. 날카롭고 빛나는 검 궤적 (Blade Trail)
+        if (bladePoints.length > 1) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          for (let i = 1; i < bladePoints.length; i++) {
+            const p0 = bladePoints[i - 1];
+            const p1 = bladePoints[i];
+            const ratio = Math.max(0, p1.life / 0.16);
+            // 스트레스 해소 모드에서는 무지개 네온 글로우
+            if (state.mode === 'asmr') {
+              const hue = (state.elapsed * 260 + i * 24) % 360;
+              ctx.strokeStyle = `hsla(${hue}, 95%, 65%, ${ratio * 0.65})`;
+            } else {
+              ctx.strokeStyle = `rgba(186, 230, 253, ${ratio * 0.55})`;
+            }
+            ctx.lineWidth = ratio * 16;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            // 내부 날카로운 흰색 칼날
+            ctx.strokeStyle = `rgba(255, 255, 255, ${ratio * 0.95})`;
+            ctx.lineWidth = ratio * 6;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 6. 콤보 및 경고 팝업 텍스트
+        for (const pop of popups) {
+          const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.6);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.textAlign = 'center';
+          ctx.font = '900 32px Jua, sans-serif';
+          ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+          ctx.lineWidth = 6;
+          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+
+          if (pop.sub) {
+            ctx.font = '900 22px Jua, sans-serif';
+            ctx.strokeText(pop.sub, pop.x, pop.y + 26);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(pop.sub, pop.x, pop.y + 26);
+          }
+          ctx.restore();
+        }
+
+        // 7. 폭탄 폭발 플래시
+        if (state.flashAlpha > 0) {
+          ctx.fillStyle = state.flashColor;
+          ctx.globalAlpha = state.flashAlpha;
+          ctx.fillRect(0, 0, width, height);
+        }
+
+        ctx.restore();
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      window.onload = function () {
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
