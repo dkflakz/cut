@@ -798,6 +798,7 @@
         canvas.height = Math.floor(height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         spriteCache.clear();
+        prewarm();
       }
       window.addEventListener('resize', resizeCanvas);
 
@@ -818,31 +819,162 @@
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           drawBoardBackground();
           ctx = main;
+          stainAt = 0;
         }
-        ctx.drawImage(boardCache, 0, 0, width, height);
+        // 과즙 얼룩은 도마 그림 위에 찍어 두고, 0.4초마다 한 번만 옅어지게 다시 찍음
+        const t = performance.now();
+        if (!stains.length && !stainLayerUsed) {
+          ctx.drawImage(boardCache, 0, 0, width, height);
+          return;
+        }
+        if (!stainLayer || stainLayer.width !== canvas.width || stainLayer.height !== canvas.height) {
+          stainLayer = document.createElement('canvas');
+          stainLayer.width = canvas.width;
+          stainLayer.height = canvas.height;
+          stainAt = 0;
+        }
+        const main = ctx;
+        ctx = stainLayer.getContext('2d', { alpha: false });
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (t - stainAt > 400 || !stains.length) {
+          stainAt = t;
+          ctx.drawImage(boardCache, 0, 0, width, height);
+          for (const s of stains) { drawStain(s); s.done = true; }
+          stainLayerUsed = stains.length > 0;
+        } else {
+          for (const s of stains) if (!s.done) { drawStain(s); s.done = true; }
+          stainLayerUsed = true;
+        }
+        ctx = main;
+        ctx.drawImage(stainLayer, 0, 0, width, height);
+      }
+      let stainLayer = null, stainAt = 0, stainLayerUsed = false;
+
+      // 그림 파일: 시작할 때 한 번만 불러오고, 못 불러오면 원래 도형으로 그림
+      const ART = {};
+      function loadArt(name) {
+        if (ART[name]) return ART[name];
+        const a = ART[name] = { img: new Image(), ok: false };
+        a.img.onload = () => {
+          a.ok = true;
+          boardKey = '';
+          spriteCache.clear();
+          prewarm();
+        };
+        a.img.src = `assets/${name}.webp`;
+        return a;
+      }
+      const ITEM_CELL = { watermelon: 0, apple: 1, orange: 2, banana: 3, kiwi: 4, lemon: 5, peach: 6, gimbap: 7, bread: 8, jelly: 9, tofu: 10, chocolate: 11, sponge: 12, box: 13, golden: 14, ice: 15 };
+      const FACE_CELL = { watermelon: 0, apple: 1, orange: 2, banana: 3, kiwi: 4, lemon: 5, peach: 6, golden: 7, ice: 8, bomb: 9, frenzy: 10 };
+      const BOMB_TYPE = { name: 'bomb' };
+
+      // 통짜는 겉모습, 잘린 반쪽은 속살 그림
+      function drawArt(type, r, isHalf) {
+        const items = loadArt('items'), faces = loadArt('faces');
+        const useFace = (isHalf || !(type.name in ITEM_CELL)) && type.name in FACE_CELL;
+        const a = useFace ? faces : items;
+        if (!a.ok) return false;
+        const cell = useFace ? FACE_CELL[type.name] : ITEM_CELL[type.name];
+        const s = r * (isHalf ? 2.12 : type.name === 'bomb' ? 2.7 : 2.36);
+        ctx.imageSmoothingQuality = 'high';
+        if (isHalf) {
+          ctx.beginPath();
+          ctx.rect(-r * 1.4, -r * 1.4, r * 2.8, r * 1.4);
+          ctx.clip();
+        }
+        ctx.drawImage(a.img, (cell % 4) * 320, Math.floor(cell / 4) * 320, 320, 320, -s / 2, -s / 2, s, s);
+        return true;
+      }
+
+      // 게임 중에 처음 그리느라 멈칫하지 않도록 미리 만들어 둠
+      function prewarm() {
+        if (!ART.items || !ART.items.ok || !ART.faces || !ART.faces.ok) return;
+        const small = width < 520;
+        for (const t of ALL_TYPES) {
+          for (const k of small ? [0.88, 1.25, 1.85] : [1, 1.42, 2.15]) getSprite(t, t.radius * k, false);
+          getSprite(t, t.radius * (small ? 0.88 : 1), true);
+          getSplat(t.juice);
+        }
+        for (const t of Object.values(SPECIAL_TYPES)) {
+          getSprite(t, t.radius * (small ? 0.92 : 1.05), false);
+          getSprite(t, t.radius * (small ? 0.92 : 1.05), true);
+          getSplat(t.juice);
+        }
+        getSprite(BOMB_TYPE, 32, false);
+      }
+
+      // 도마에 튄 과즙 얼룩: 색깔마다 한 번만 물들여 둠
+      const splatCache = {};
+      function getSplat(color) {
+        if (splatCache[color] || !ART.faces || !ART.faces.ok) return splatCache[color];
+        const c = document.createElement('canvas');
+        c.width = c.height = 160;
+        const g = c.getContext('2d');
+        g.drawImage(ART.faces.img, 3 * 320, 2 * 320, 320, 320, 0, 0, 160, 160);
+        g.globalCompositeOperation = 'source-atop';
+        g.globalAlpha = 0.86;
+        g.fillStyle = color;
+        g.fillRect(0, 0, 160, 160);
+        return splatCache[color] = c;
       }
 
       // 과일 그림: 종류와 크기마다 한 번만 그려 두고 다시 씀
       const spriteCache = new Map();
-      function drawSprite(type, r, isHalf) {
+      function getSprite(type, r, isHalf) {
         const key = `${type.name}|${Math.round(r * 10)}|${isHalf ? 1 : 0}`;
         let s = spriteCache.get(key);
         if (!s) {
-          const half = Math.ceil(r * 1.2 + 4), k = dpr * 1.08;
+          const half = Math.ceil(r * (type === BOMB_TYPE ? 1.36 : 1.2) + 3), k = dpr, below = isHalf ? 2 : half;
           s = { c: document.createElement('canvas'), half };
-          s.c.width = s.c.height = Math.ceil(half * 2 * k);
+          s.c.width = Math.ceil(half * 2 * k);
+          s.c.height = Math.ceil((half + below) * k);
+          s.w = s.c.width / k;
+          s.h = s.c.height / k;
           const main = ctx;
           ctx = s.c.getContext('2d');
           ctx.setTransform(k, 0, 0, k, half * k, half * k);
-          drawObjectShape(type, r, isHalf);
+          if (!drawArt(type, r, isHalf)) {
+            if (type === BOMB_TYPE) drawBomb(r);
+            else drawObjectShape(type, r, isHalf);
+          }
           ctx = main;
           spriteCache.set(key, s);
         }
-        ctx.drawImage(s.c, -s.half, -s.half, s.half * 2, s.half * 2);
+        return s;
+      }
+      function drawSprite(type, r, isHalf) {
+        const s = getSprite(type, r, isHalf);
+        ctx.drawImage(s.c, -s.half, -s.half, s.w, s.h);
+      }
+
+      function drawStain(s) {
+          ctx.save();
+          ctx.globalAlpha = s.alpha;
+          const splat = getSplat(s.color);
+          if (splat) {
+            ctx.globalAlpha = Math.min(1, s.alpha * 1.7);
+            ctx.translate(s.x, s.y);
+            ctx.rotate(s.x + s.y);
+            ctx.drawImage(splat, -s.radius * 1.5, -s.radius * 1.5, s.radius * 3, s.radius * 3);
+          } else {
+            ctx.fillStyle = s.color;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
       }
 
       function drawBoardBackground() {
         const board = getCurrentBoard();
+        const art = loadArt('board_' + board.id);
+        if (art.ok) {
+          const k = Math.max(width / art.img.width, height / art.img.height), w = art.img.width * k, h = art.img.height * k;
+          ctx.drawImage(art.img, (width - w) / 2, (height - h) / 2, w, h);
+          ctx.fillStyle = board.id === 'marble' ? 'rgba(60, 70, 90, 0.16)' : 'rgba(20, 8, 0, 0.16)';
+          ctx.fillRect(0, 0, width, height);
+          return;
+        }
 
         if (board.id === 'marble') {
           const grad = ctx.createLinearGradient(0, 0, width, height);
@@ -2151,17 +2283,6 @@
           ctx.translate((Math.random() - 0.5) * state.shake * 2, (Math.random() - 0.5) * state.shake * 2);
         }
 
-        // 1) 도마 과즙 자국
-        for (const s of stains) {
-          ctx.save();
-          ctx.globalAlpha = s.alpha;
-          ctx.fillStyle = s.color;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
         // 2) 잘린 반쪽
         for (const h of halves) {
           ctx.save();
@@ -2196,7 +2317,7 @@
 
           ctx.rotate(item.angle);
           if (item.isBomb) {
-            drawBomb(item.radius);
+            drawSprite(BOMB_TYPE, item.radius, false);
           } else {
             drawSprite(item.type, item.radius, false);
           }
@@ -2328,6 +2449,8 @@
 
       window.onload = function () {
         resizeCanvas();
+        loadArt('items');
+        loadArt('faces');
         updateMenuBests();
         requestAnimationFrame(gameLoop);
       };
